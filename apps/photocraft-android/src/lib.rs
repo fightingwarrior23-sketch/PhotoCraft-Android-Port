@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
 use photocraft_ui_egui::theme::AppTheme;
-use photocraft_ui_egui::{FileDialogRequest, PhotocraftApp, Services};
+use photocraft_ui_egui::{PhotocraftApp, Services};
 use winit::platform::android::activity::AndroidApp;
 
 type Files = Arc<Mutex<Vec<(String, Vec<u8>)>>>;
@@ -45,32 +45,13 @@ fn with_activity(app: &AndroidApp, f: impl FnOnce(&mut JNIEnv, &JObject) -> jni:
 }
 
 fn services(android: AndroidApp) -> Services {
-    let prefs = android.internal_data_path().map(|d| d.join("preferences.json"));
-    let load = prefs.clone();
-    let (opener, saver) = (android.clone(), android);
+    let saver = android;
     Services {
         import: Some(Box::new(|name: &str, bytes: &[u8], opts: &photocraft_io::ImportOptions| {
             photocraft_io::import_with_options(name, bytes, opts).map(|r| (r.document, r.warnings)).map_err(|e| e.to_string())
         })),
         export: Some(Box::new(|doc: &photocraft_doc::Document, path: &str, settings: &photocraft_ui_egui::ExportSettings| {
             photocraft_io::export(doc, path, &settings.io_options()).map(|r| (r.bytes, r.warnings)).map_err(|e| e.to_string())
-        })),
-        file_dialog: Some(Box::new(move |request, _parent, reply| match request {
-            // Picked files arrive later through the inbox, so the request itself is closed.
-            // Filtered requests (a panel's "Load…") are not supported yet.
-            FileDialogRequest::Open { extensions, .. } => {
-                if extensions.is_none()
-                    && let Err(e) = with_activity(&opener, |env, activity| env.call_method(activity, "openFiles", "()V", &[]).map(drop))
-                {
-                    log::error!("open: {e}");
-                }
-                reply.send(None);
-            }
-            FileDialogRequest::Folder { .. } => reply.send(None),
-            FileDialogRequest::Save { suggested } => {
-                let name = Path::new(&suggested).file_name().map_or_else(|| suggested.clone(), |n| n.to_string_lossy().into_owned());
-                reply.send(Some(photocraft_ui_egui::FileDialogAnswer::SaveTo(name)));
-            }
         })),
         write: Some(Box::new(move |path: &str, bytes: &[u8]| {
             let name = Path::new(path).file_name().map_or_else(|| "photocraft".into(), |n| n.to_string_lossy().into_owned());
@@ -83,11 +64,6 @@ fn services(android: AndroidApp) -> Services {
         // The user can cancel the save picker, so a write never marks the document saved.
         write_unconfirmed: true,
         inbox: Some(inbox()),
-        load_prefs: Some(Box::new(move || load.as_ref().and_then(|p| std::fs::read_to_string(p).ok()))),
-        save_prefs: Some(Box::new(move |text: &str| {
-            let path = prefs.as_ref().ok_or("no data directory")?;
-            std::fs::write(path, text).map_err(|e| e.to_string())
-        })),
         ..Default::default()
     }
 }

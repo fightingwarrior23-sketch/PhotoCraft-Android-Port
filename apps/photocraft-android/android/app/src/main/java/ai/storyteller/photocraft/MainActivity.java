@@ -21,7 +21,9 @@ public class MainActivity extends NativeActivity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (state == null) read(getIntent().getData());
+        if (state != null) return;
+        if (getIntent().getData() != null) read(getIntent().getData());
+        else openFiles(); // The in-app File > Open is not wired up yet.
     }
 
     @Override protected void onNewIntent(Intent intent) {
