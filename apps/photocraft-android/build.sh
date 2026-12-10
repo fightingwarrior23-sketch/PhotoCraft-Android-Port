@@ -1,6 +1,8 @@
 #!/bin/sh
 # Needs: Android SDK + NDK, JDK 17, Gradle 8.10, cargo-ndk.
 set -eu
+# Lighter optimisation so the GitHub runner does not run out of memory.
+export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 cd "$(dirname "$0")/../.."
 rustup target add aarch64-linux-android
 
